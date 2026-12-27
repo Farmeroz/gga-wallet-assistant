@@ -28,8 +28,10 @@ jobs:
           archive=mid+'-'+tag+'.zip'
           assert j['manifest']==base+'latest/download/module.json'
           assert j['download']==base+'download/'+tag+'/'+archive
+          guide=max(pathlib.Path('.').glob('GGA-Wallet-Assistant-Guide-v*.pdf'),key=lambda p:tuple(map(int,p.stem.split('-v')[-1].split('.'))))
           with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED) as z:
               for p in subprocess.check_output(['git','ls-files','-z']).decode().split('\0'):
+                  if p.endswith('.pdf') and p!=guide.name: continue
                   if p and not p.startswith(('.', 'tests/', 'dev/')):
                       z.write(p,mid+'/'+p)
           with zipfile.ZipFile(archive) as z:
@@ -37,7 +39,7 @@ jobs:
               assert json.loads(z.read(mid+'/module.json'))==j
               for p in j.get('esmodules',[])+j.get('styles',[]):
                   assert mid+'/'+p in z.namelist()
-          subprocess.run(['gh','release','create',tag,'module.json',archive,*map(str,pathlib.Path('.').glob('*.pdf')),'--target',os.environ['GITHUB_SHA'],'--title',j['title']+' '+v,'--notes-file','.github/notes.md','--latest'],check=True)
+          subprocess.run(['gh','release','create',tag,'module.json',archive,str(guide),'--target',os.environ['GITHUB_SHA'],'--title',j['title']+' '+v,'--notes-file','.github/notes.md','--latest'],check=True)
           subprocess.run(['gh','release','download',tag,'--dir','verify','--pattern','module.json','--pattern',archive],check=True)
           for f in ['module.json',archive]:
               assert pathlib.Path(f).read_bytes()==(pathlib.Path('verify')/f).read_bytes()
