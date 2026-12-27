@@ -1,0 +1,44 @@
+name: Publish module
+on:
+  push:
+    branches: [main]
+    paths: [module.json]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check syntax
+        run: git ls-files -z '*.mjs' | xargs -0 -n1 node --check
+      - name: Build and verify the Foundry package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, re, subprocess, zipfile
+          j=json.load(open('module.json'))
+          mid,v=j['id'],j['version']
+          assert mid==os.environ['GITHUB_REPOSITORY'].split('/')[1]
+          assert re.fullmatch(r'\d+\.\d+\.\d+',v)
+          tag='v'+v
+          base='https://github.com/'+os.environ['GITHUB_REPOSITORY']+'/releases/'
+          archive=mid+'-'+tag+'.zip'
+          assert j['manifest']==base+'latest/download/module.json'
+          assert j['download']==base+'download/'+tag+'/'+archive
+          with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED) as z:
+              for p in subprocess.check_output(['git','ls-files','-z']).decode().split('\0'):
+                  if p and not p.startswith(('.', 'tests/', 'dev/')):
+                      z.write(p,mid+'/'+p)
+          with zipfile.ZipFile(archive) as z:
+              assert z.testzip() is None
+              assert json.loads(z.read(mid+'/module.json'))==j
+              for p in j.get('esmodules',[])+j.get('styles',[]):
+                  assert mid+'/'+p in z.namelist()
+          subprocess.run(['gh','release','create',tag,'module.json',archive,*map(str,pathlib.Path('.').glob('*.pdf')),'--target',os.environ['GITHUB_SHA'],'--title',j['title']+' '+v,'--notes-file','.github/notes.md','--latest'],check=True)
+          subprocess.run(['gh','release','download',tag,'--dir','verify','--pattern','module.json','--pattern',archive],check=True)
+          for f in ['module.json',archive]:
+              assert pathlib.Path(f).read_bytes()==(pathlib.Path('verify')/f).read_bytes()
+          PY
