@@ -81,7 +81,7 @@ class Wallet extends App {
     const current = s.accounts[this.selected];
     const units = catalogue().units;
     root.innerHTML = `
- <div class="line"><strong>${esc(this.#holder.name)}</strong>${btn("Party")}${btn("Refresh")}</div>
+ <div class="line"><strong>${esc(this.#holder.name)}</strong>${btn("Browse",game.user.isGM ? "Browse" : "Characters")}${btn("Party")}${btn("Refresh")}</div>
  <div class="balance"><button type="button" class="gwa-total" data-wallet="Edit" aria-expanded="false" title="Edit available funds">Available <i class="fa-solid fa-pencil" aria-hidden="true"></i><b>${money(v.available)}</b></button><div>Total holdings<b>${money(v.total)}</b></div><div>Carried coins<b>${+v.lbs.toFixed(5)} lb</b></div></div>
  <div class="gwa-editor" hidden></div>
  ${v.stacks.includes(null) ? '<p role="alert">Totals exclude unresolved equipment. Check the links below.</p>' : ""}
@@ -100,7 +100,7 @@ class Wallet extends App {
     if (s.groupLock?.length) {
       root
         .querySelectorAll(
-          'button:not([data-wallet="Party"]):not([data-wallet="Refresh"])',
+          'button:not([data-wallet="Browse"]):not([data-wallet="Party"]):not([data-wallet="Refresh"])',
         )
         .forEach((x) => (x.disabled = true));
       root.querySelector(".gwa-trades").textContent =
@@ -153,6 +153,7 @@ class Wallet extends App {
         i = Number(b.dataset.i);
       if (action === "Edit" || action === "Cancel")
         return show(action === "Edit" && editor.hidden);
+      if (action === "Browse") return browse();
       if (action === "Party") return openParty(this, this.#holder);
       if (action === "Setup" && game.user.isGM) {
         if (this.#setup?.rendered) {
@@ -246,21 +247,159 @@ class Wallet extends App {
     super._onClose(options);
   }
 }
+let home;
+function choices(selected) {
+  const assigned = game.user.character;
+  const candidates = selected
+    ? (globalThis.canvas?.tokens?.controlled ?? []).map(t => t.actor)
+    : Array.from(game.actors?.values?.() ?? game.actors ?? []);
+  const unique = new Map();
+  for (const a of candidates) {
+    if (a?.isOwner && a.uuid && (selected || !a.isToken)) unique.set(a.uuid, a);
+  }
+  return [...unique.values()].sort((a,b) =>
+    Number(b.uuid === assigned?.uuid) - Number(a.uuid === assigned?.uuid) ||
+    a.name.localeCompare(b.name, undefined, {numeric:true}) || a.uuid.localeCompare(b.uuid));
+}
+class WalletHome extends App {
+  static DEFAULT_OPTIONS = {
+    classes: ["gwa"],
+    window: { title: "Wallet Assistant", icon: "fa-solid fa-wallet", resizable: true },
+    position: { width: 460, height: 500 },
+  };
+  #setup;
+  selectedOnly = false;
+  kind = "all";
+  query = "";
+  async _renderHTML() {
+    const root = document.createElement("div");
+    root.className = "gwa-body gwa-home";
+    const gm = game.user.isGM;
+    const directory = gm && !this.selectedOnly;
+    const list = choices(this.selectedOnly).map(a => ({
+      key:a.uuid, name:a.name, type:"actors", id:a.token?.id ?? a.id ?? a.uuid,
+      detail:[directory ? "Actor" : "", a.uuid === game.user.character?.uuid ? "Assigned" : "", a.isToken ? "Token" : ""]
+    }));
+    if (directory) {
+      const tokens = Array.from(globalThis.canvas?.scene?.tokens?.values?.() ?? []);
+      for (const token of tokens.sort((a,b) => (a.name ?? "").localeCompare(b.name ?? "",undefined,{numeric:true}))) {
+        const base = game.actors?.get(token.actorId);
+        if (!base?.isOwner || !token.uuid) continue;
+        list.push({key:token.uuid, type:"tokens", id:token.id, name:token.name || base.name,
+          detail:[token.actorLink ? "Linked token" : "Unlinked token", base.name !== token.name ? base.name : ""]});
+      }
+    }
+    root.innerHTML = `
+      <div class="line">${btn("Party","Party funds")}${gm ? btn("Setup","Currencies") : ""}${btn("Refresh")}</div>
+      <h3>${this.selectedOnly ? "Selected tokens" : gm ? "Actors and scene tokens" : "My characters"}</h3>
+      ${this.selectedOnly ? btn("All",gm ? "All actors and scene tokens" : "Browse all characters") : ""}
+      ${directory ? '<div class="gwa-filters"><button type="button" data-kind="all">All</button><button type="button" data-kind="actors">Actors</button><button type="button" data-kind="tokens">Scene tokens</button></div>' : ""}
+      ${list.length ? '<input type="search" aria-label="Search wallets" placeholder="'+(directory ? 'Find an actor or token' : 'Find a character')+'">' : ""}
+      <div class="gwa-choices"></div>
+      <p class="gwa-empty">${list.length ? "No matching wallets." : this.selectedOnly ? "No owned tokens selected." : gm ? "No characters yet. Party funds and currencies are available above." : "You don’t own a character yet. Ask the GM for Owner access."}</p>`;
+    const container = root.querySelector(".gwa-choices");
+    const names = new Set(), duplicates = new Set();
+    for (const item of list) {
+      const key = item.type + item.name;
+      if (names.has(key)) duplicates.add(key);
+      names.add(key);
+    }
+    for (const item of list) {
+      const row = document.createElement("button");
+      row.type = "button";
+      row.dataset.choice = item.key;
+      row.dataset.type = item.type;
+      if (duplicates.has(item.type + item.name)) item.detail.push(item.id.slice(-5));
+      row.textContent = [item.name,...item.detail].filter(Boolean).join(" · ");
+      container.append(row);
+    }
+    const search = root.querySelector("input");
+    if (search) search.value = this.query;
+    const filter = () => {
+      this.query = search?.value ?? "";
+      const term = this.query.trim().toLowerCase();
+      for (const b of root.querySelectorAll("[data-kind]"))
+        b.setAttribute("aria-pressed",String(b.dataset.kind === this.kind));
+      let count = 0;
+      for (const row of container.children) {
+        row.hidden = (directory && this.kind !== "all" && this.kind !== row.dataset.type) ||
+          !row.textContent.toLowerCase().includes(term);
+        if (!row.hidden) count++;
+      }
+      root.querySelector(".gwa-empty").hidden = count > 0;
+    };
+    if (search) search.oninput = filter;
+    filter();
+    root.onclick = async event => {
+      const b = event.target.closest("button");
+      if (!b) return;
+      if (b.dataset.kind) {
+        this.kind = b.dataset.kind;
+        return filter();
+      }
+      if (b.dataset.choice) {
+        let current;
+        if (b.dataset.type === "tokens") {
+          const entry = list.find(x => x.key === b.dataset.choice);
+          const token = game.user.isGM && globalThis.canvas?.scene?.tokens?.get(entry?.id);
+          if (token?.uuid === b.dataset.choice && token.actor?.isOwner) current = token.actor;
+        } else current = choices(this.selectedOnly).find(a => a.uuid === b.dataset.choice);
+        if (!current) {
+          this.render({force:true});
+          return ui.notifications.warn("That character is no longer available.");
+        }
+        const wallet = open(current);
+        if (wallet) await this.close();
+        return;
+      }
+      const action = b.dataset.wallet;
+      if (action === "Party") return openParty(this);
+      if (action === "Setup" && game.user.isGM) {
+        if (this.#setup?.rendered) {
+          if (this.#setup.minimized) await this.#setup.maximize?.();
+          return this.#setup.bringToFront?.();
+        }
+        this.#setup = new Setup();
+        return this.#setup.openFrom(this);
+      }
+      if (action === "All") { this.selectedOnly = false; this.query = ""; }
+      this.render({force:true});
+    };
+    return root;
+  }
+  _replaceHTML(result, content) { content.replaceChildren(result); }
+}
+function browse(selectedOnly = false) {
+  home ??= new WalletHome();
+  home.selectedOnly = selectedOnly;
+  home.query = "";
+  home.kind = "all";
+  home.render({force:true});
+  if (home.minimized) home.maximize?.();
+  home.bringToFront?.();
+  return home;
+}
 export function open(actor) {
-  const tokens = globalThis.canvas?.tokens?.controlled ?? [];
-  if (!actor && tokens.length > 1)
-    return ui.notifications.warn("Select one token to open a wallet.");
-  actor ??= tokens.length ? tokens[0].actor : game.user.character;
-  if (!actor?.isOwner)
-    return ui.notifications.warn(
-      "Select one owned token or assign a character.",
-    );
+  if (!actor) {
+    const tokens = globalThis.canvas?.tokens?.controlled ?? [];
+    if (tokens.length > 1) return browse(true);
+    if (tokens[0]?.actor?.isOwner) actor = tokens[0].actor;
+    else {
+      if (game.user.isGM) return browse();
+      const owned = choices(false);
+      if (owned.length !== 1) return browse();
+      actor = owned[0];
+    }
+  }
+  if (!actor.isOwner) return ui.notifications.warn("Wallet owner permission required.");
   let app = windows.get(actor.uuid);
   if (!app) {
     app = new Wallet(actor);
     windows.set(actor.uuid, app);
   }
   app.render({ force: true });
+  if (app.minimized) app.maximize?.();
+  app.bringToFront?.();
   return app;
 }
 Hooks.once("init", () => {
@@ -297,6 +436,7 @@ Hooks.once("init", () => {
   });
   game.modules.get(ID).api = {
     open,
+    browse: () => browse(),
     openParty: () => openParty(), finances,partySummary:summary,
     snapshot: (actor) => snapshot(actor),
   };
@@ -331,7 +471,8 @@ Hooks.on("userConnected", () => {
   for (const w of windows.values())
     if (w.rendered && !w.pending) w.render({ force: true });
 });
-Hooks.on("updateActor", (actor) => {
+Hooks.on("updateActor", (actor, changes) => {
+  if (home?.rendered && (changes?.ownership || changes?.name)) home.render({force:true});
   const app = windows.get(actor.uuid);
   if (app?.rendered && !app.pending) {
     if (!actor.isOwner) app.close();
@@ -340,4 +481,8 @@ Hooks.on("updateActor", (actor) => {
       if (button) button.textContent = "Refresh · changed";
     } else app.render({ force: true });
   }
+});
+
+for (const hook of ["createActor","deleteActor","createToken","deleteToken","canvasReady"]) Hooks.on(hook, () => {
+  if (home?.rendered) home.render({force:true});
 });

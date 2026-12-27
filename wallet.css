@@ -245,3 +245,16 @@
 .gcs-root .gwa-overview>div{display:flex;gap:5px;flex-wrap:wrap;margin:5px 0}
 .gcs-root .gwa-overview button{flex:1;display:grid;line-height:1.35;height:auto;min-width:92px;padding:5px}
 .gcs-root button[data-gcs=wallet]{font-size:12px;font-variant-numeric:tabular-nums;white-space:normal;height:auto}
+
+.gwa .gwa-home .line, .gwa .gwa-body > .line:first-child { flex-wrap: wrap; }
+.gwa .gwa-home .line button { flex: 1 0 auto; }
+.gwa .gwa-home input[type="search"] { flex: none; width: 100%; }
+.gwa .gwa-choices { display: grid; gap: 5px; }
+.gwa .gwa-choices button { width: 100%; text-align: left; justify-content: flex-start; height: auto; min-height: 34px; white-space: normal; overflow-wrap: anywhere; }
+.gwa .gwa-home [hidden] { display: none !important; }
+
+.gwa .gwa-filters { display: flex; gap: 5px; }
+.gwa .gwa-filters button { flex: 1 0 auto; }
+.gwa .gwa-filters [aria-pressed="true"] { background: #247a7233; outline: 1px solid #358b80; font-weight: bold; }
+.gwa .gwa-home .gwa-choices { overflow-y: auto; min-height: 0; }
+.gwa .gwa-home { height: 100%; }

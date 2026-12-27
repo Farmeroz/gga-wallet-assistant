@@ -1,10 +1,17 @@
-# GGA – Wallet Assistant (Beta) 0.1.2
+# GGA – Wallet Assistant (Beta) 0.1.3
 
-This GURPS 4e beta moves GGA – Wallet Assistant into its own repository. The module ID, saved data, and settings are unchanged. Existing installations can use Check for Updates.
+Open Wallet without selecting a token.
+
+- GMs can open **Currencies** and **Party funds** even in an empty world. Search by actor or token name and filter by **All**, **Actors**, or **Scene tokens** on the current scene. Linked tokens share the actor's wallet. Unlinked tokens have their own wallets.
+- Players with one owned character go straight to its wallet. With several, choose from the searchable list. Your assigned character appears first. Observer access alone does not grant wallet access.
+- One selected owned token still opens directly. With multiple tokens selected, choose a wallet from the selection. Use **Browse** (GM) or **Characters** (player) inside a wallet to change characters.
+
+No migration is required. [Foundry manifest](https://github.com/Farmeroz/gga-wallet-assistant/releases/latest/download/module.json) · [Updated guide](https://github.com/Farmeroz/gga-wallet-assistant/blob/main/GGA-Wallet-Assistant-Guide-v0.1.3.pdf)
+
 
 [Foundry manifest](https://github.com/Farmeroz/gga-wallet-assistant/releases/latest/download/module.json) · [Earlier releases](https://github.com/Farmeroz/foundry-gurps-modules/releases/tag/gga-wallet-assistant-v0.1.1)
 
-[Report an issue](https://github.com/Farmeroz/gga-wallet-assistant/issues) · [Module catalogue](https://github.com/Farmeroz/foundry-gurps-modules) · [PDF guide](https://github.com/Farmeroz/gga-wallet-assistant/blob/main/GGA-Wallet-Assistant-Guide-v0.1.1.pdf)
+[Report an issue](https://github.com/Farmeroz/gga-wallet-assistant/issues) · [Module catalogue](https://github.com/Farmeroz/foundry-gurps-modules) · [PDF guide](https://github.com/Farmeroz/gga-wallet-assistant/blob/main/GGA-Wallet-Assistant-Guide-v0.1.3.pdf)
 
 ## Public beta
 
@@ -35,13 +42,13 @@ Public beta for Foundry v14 and GURPS Fourth Edition Game Aid 0.18.28. No other 
 
 Extract the complete ZIP into Foundry's user data directory under Data/modules. Check that Data/modules/gga-wallet-assistant/module.json exists. Restart Foundry and enable the module in Manage Modules.
 
-Select one owned token or use your assigned character. Click the wallet under token tools, bind Open Wallet Assistant in Configure Controls, or run this Script macro.
+Click the wallet under token tools, bind Open Wallet Assistant in Configure Controls, or run this Script macro.
 
 ```js
 game.modules.get("gga-wallet-assistant").api.open()
 ```
 
-Look for the wallet on the actor sheet header and beside characters in GM Control Sheet 0.5.1. For a specific actor, pass the Actor document to open(actor). The API also exposes snapshot(actor) for owner access. Windows are keyed by actor UUID including synthetic token actors.
+Look for the wallet on the actor sheet header and beside characters in GM Control Sheet 0.5.2. Use `game.modules.get("gga-wallet-assistant").api.browse()` to open the picker regardless of token selection. For a specific actor, pass the Actor document to open(actor). The API also exposes snapshot(actor) for owner access. Windows are keyed by actor UUID including synthetic token actors.
 
 ## Alpha 3 | Paying with physical currency
 
